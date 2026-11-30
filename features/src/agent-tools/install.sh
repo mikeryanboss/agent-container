@@ -98,7 +98,8 @@ chmod 0440 "/etc/sudoers.d/agent-container-$USERNAME"
 usermod -p '*' "$USERNAME"
 
 # Mount targets under the home directory: if Docker created their parents, root would own them.
-for dir in .config .cache .local/bin .local/share .ssh; do
+# Parents come first, because install -d gives only the last directory the owner.
+for dir in .config .cache .local .local/bin .local/share .local/state .ssh; do
     install -d -o "$USERNAME" -g "$(id -gn "$USERNAME")" "$USER_HOME/$dir"
 done
 chmod 700 "$USER_HOME/.ssh"

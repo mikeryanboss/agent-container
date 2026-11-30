@@ -1,10 +1,14 @@
 {
     "ubuntu-26.04": {
-        "build": {
-            "dockerfile": "Dockerfile"
-        },
+        "image": "ubuntu:26.04",
         "remoteUser": "tester",
         "features": {
+            "ghcr.io/devcontainers/features/common-utils:2": {
+                "username": "tester",
+                "installZsh": false,
+                "installOhMyZsh": false,
+                "upgradePackages": false
+            },
             "agent-tools": {}
         }
     }

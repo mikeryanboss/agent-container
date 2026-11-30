@@ -1,0 +1,50 @@
+{
+    "name": "${localWorkspaceFolderBasename}",
+    "build": {
+        "dockerfile": "Dockerfile",
+        "args": {
+            "USERNAME": "${localEnv:USER:dev}",
+            "USER_HOME": "${localEnv:HOME:/home/dev}"
+        }
+    },
+    "features": {
+        "ghcr.io/mikeryanboss/agent-container/agent-tools:0": {}
+    },
+    "containerUser": "${localEnv:USER:dev}",
+    "remoteUser": "${localEnv:USER:dev}",
+    "updateRemoteUserUID": true,
+
+    // The project sits at its host path, so paths agents write work on both sides.
+    "workspaceMount": "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind",
+    "workspaceFolder": "${localWorkspaceFolder}",
+
+    // A fixed name lets SSH clients reach the container: ProxyCommand runs
+    // `docker exec -i -u root ac-<folder> /usr/sbin/sshd -i` on the Docker host.
+    "runArgs": ["--name", "ac-${localWorkspaceFolderBasename}"],
+
+    // Agents keep running when an editor window closes; stop the container with `ac down`.
+    "shutdownAction": "none",
+
+    "initializeCommand": ["bash", "${localWorkspaceFolder}/.devcontainer/initialize.sh"],
+
+    "containerEnv": {
+        // Keeps Claude Code's global config at ~/.claude/.claude.json, inside the
+        // bound directory, rather than bind-mounting the single file ~/.claude.json.
+        "CLAUDE_CONFIG_DIR": "${localEnv:HOME:/home/dev}/.claude"
+    },
+
+    "mounts": [
+        // Agent logins, settings, plugins, sessions and memory, shared with the host.
+        "source=${localEnv:HOME:/home/dev}/.claude,target=${localEnv:HOME:/home/dev}/.claude,type=bind",
+        "source=${localEnv:HOME:/home/dev}/.gemini,target=${localEnv:HOME:/home/dev}/.gemini,type=bind",
+        "source=${localEnv:HOME:/home/dev}/.gitconfig,target=${localEnv:HOME:/home/dev}/.gitconfig,type=bind,readonly",
+        "source=${localEnv:HOME:/home/dev}/.config/gh,target=${localEnv:HOME:/home/dev}/.config/gh-host,type=bind,readonly",
+        // This machine's agent-container config: authorized_keys and links.
+        "source=${localEnv:HOME:/home/dev}/.config/agent-container,target=/etc/agent-container/host,type=bind,readonly"
+
+        // Machine-specific data: mount a link that each machine points at its own
+        // location with `ac link <name> <path>`. initialize.sh stops with the command
+        // to run when a machine lacks the link.
+        // ,"source=${localEnv:HOME:/home/dev}/.config/agent-container/links/<name>,target=<path in container>,type=bind,readonly"
+    ]
+}

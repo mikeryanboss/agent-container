@@ -1,0 +1,12 @@
+# Installed by the agent-tools Feature. sshd never listens on a port: clients reach
+# it through `docker exec -i -u root <container> /usr/sbin/sshd -i` on the Docker host.
+HostKey /etc/agent-container/ssh-host-keys/ssh_host_ed25519_key
+# The second file is the Docker host's authorized_keys, copied there by initialize.sh,
+# so every key that can log in to the host can log in to its containers.
+AuthorizedKeysFile .ssh/authorized_keys /etc/agent-container/host/authorized_keys
+AllowUsers @USERNAME@
+PermitRootLogin no
+PasswordAuthentication no
+KbdInteractiveAuthentication no
+X11Forwarding no
+PrintMotd no

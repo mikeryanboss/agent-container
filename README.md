@@ -1,0 +1,127 @@
+# agent-container
+
+Containers for running coding agents with full permissions on local and remote
+machines. Agents run in [vineyard](https://github.com/mikeryanboss/vineyard), so they
+keep going when you disconnect, and any SSH client can reach the container: a
+terminal, VS Code Remote-SSH, Zed, or the Claude desktop app.
+
+The container protects against accidents, not against a hostile agent: an agent can
+change anything in the project and in your agent config, but nothing else on the host.
+
+Two pieces, published to GHCR:
+
+- **`agent-tools` Feature** (`ghcr.io/mikeryanboss/agent-container/agent-tools`): the
+  shared stack. Claude Code and the Antigravity CLI, Claude Code in bypass mode,
+  vineyard, grapes, gh, tmux, and the SSH entry point. Projects reference it by major
+  version and get changes when they rebuild.
+- **`agent-project` template** (`ghcr.io/mikeryanboss/agent-container/agent-project`):
+  writes a project's `.devcontainer/`. These files rarely change; project-specific
+  tools go in its Dockerfile.
+
+`bin/ac` is a small helper for the Docker host: start containers, open vineyard, print
+SSH config entries, and manage this machine's links.
+
+## Set up a machine
+
+On each machine that runs containers:
+
+```sh
+npm install -g @devcontainers/cli
+curl -fsSL https://raw.githubusercontent.com/mikeryanboss/agent-container/main/bin/ac \
+    -o ~/.local/bin/ac && chmod +x ~/.local/bin/ac
+```
+
+Log in to the agents once, on the host or in any container: their state is shared.
+
+## Add a project
+
+```sh
+cd my-project
+devcontainer templates apply -t ghcr.io/mikeryanboss/agent-container/agent-project
+```
+
+Add the project's tools to `.devcontainer/Dockerfile`, then:
+
+```sh
+ac up          # build and start
+ac vineyard    # run vineyard in the container
+```
+
+### Data in different places on each machine
+
+Mount a link instead of a path in `devcontainer.json`:
+
+```jsonc
+"source=${localEnv:HOME}/.config/agent-container/links/worldmodels-data,target=/data,type=bind,readonly"
+```
+
+and point the link at the right place on each machine:
+
+```sh
+ac link worldmodels-data /data-kp/mike/worldmodels
+```
+
+`ac up` stops with that command when a machine lacks the link.
+
+## Connect from another machine
+
+On the Docker host, print an SSH config entry, using the name your client machine
+knows the host by:
+
+```sh
+ac ssh-config --via myserver ~/dev/my-project
+```
+
+```
+Host my-project.myserver
+  User mboss
+  ProxyCommand ssh myserver docker exec -i -u root ac-my-project /usr/sbin/sshd -i
+```
+
+Paste it into the client's `~/.ssh/config`. Then `ssh my-project.myserver` opens a
+shell in the container, and VS Code Remote-SSH, Zed, and Claude desktop can use the
+same name. sshd never listens on a port: the only way in is `docker exec` on the
+host, and it accepts the keys in the host's `~/.ssh/authorized_keys`.
+
+## How it works, and why
+
+- **Same paths as the host.** The container user has your host username and home
+  directory, and the project is mounted at its host path. The host's `~/.claude`
+  holds absolute paths (plugins, per-project sessions and memory), so this keeps them
+  valid on both sides, and paths agents write into notes work everywhere.
+- **Agent state from the host.** `~/.claude` and `~/.gemini` are bound from the host,
+  so there is one login, one set of plugins and skills, and one history.
+  `CLAUDE_CONFIG_DIR` keeps Claude Code's global config at `~/.claude/.claude.json`,
+  so the container keeps its own copy of the settings the host stores in
+  `~/.claude.json` (user-scope MCP servers, project trust).
+- **Bypass mode through managed settings.** `/etc/claude-code/managed-settings.json`
+  in the image sets `bypassPermissions`. It applies only in the container, in every
+  client, and to agents vineyard starts. It also denies force pushes, which bypass mode
+  does not override.
+- **GitHub over HTTPS.** No SSH keys enter the container. GitHub SSH remotes are
+  rewritten to HTTPS and authenticated with a copy of the host's gh config.
+- **Containers outlive clients.** `shutdownAction: none` keeps the container running
+  when an editor closes; `ac down` stops it.
+
+## Not yet tested
+
+This first version has not been built yet. Check these on the first build:
+
+- The Antigravity CLI sets itself up under `~/.gemini`, which the host's `~/.gemini`
+  covers in the container. `poststart.sh` runs `agy install` again when its files are
+  missing; check that `agy` starts.
+- The Claude desktop app's file pane over SSH: whether it previews images.
+- Background processes, such as Claude desktop's helper, outliving the `docker exec`
+  that started them.
+
+## Development
+
+- `features/src/agent-tools/`: the Feature. Bump `version` in
+  `devcontainer-feature.json` to publish.
+- `templates/src/agent-project/`: the template. Bump `version` in
+  `devcontainer-template.json` to publish.
+- `features/test/agent-tools/`: Feature tests, run in CI with
+  `devcontainer features test --project-folder features --features agent-tools --skip-autogenerated`.
+
+GHCR packages start out private after their first publish. Make them public in each
+package's settings on GitHub.

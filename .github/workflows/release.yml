@@ -1,0 +1,30 @@
+name: Release
+
+# Publishes the Feature and the template to ghcr.io/<owner>/<repo>/<id> when their
+# version in devcontainer-feature.json or devcontainer-template.json changes.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "features/src/**"
+      - "templates/src/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  packages: write
+  pull-requests: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: devcontainers/action@v1
+        with:
+          publish-features: "true"
+          base-path-to-features: "./features/src"
+          publish-templates: "true"
+          base-path-to-templates: "./templates/src"
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

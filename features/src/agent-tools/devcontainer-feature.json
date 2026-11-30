@@ -1,0 +1,54 @@
+{
+    "id": "agent-tools",
+    "version": "0.1.0",
+    "name": "Agent tools",
+    "description": "Coding agents in bypass mode, vineyard and grapes, gh over HTTPS, and an SSH entry point so any SSH client can reach the container.",
+    "documentationURL": "https://github.com/mikeryanboss/agent-container",
+    "options": {
+        "claude": {
+            "type": "boolean",
+            "default": true,
+            "description": "Install Claude Code with the native installer."
+        },
+        "antigravity": {
+            "type": "boolean",
+            "default": true,
+            "description": "Install the Antigravity CLI (agy)."
+        },
+        "bypassPermissions": {
+            "type": "boolean",
+            "default": true,
+            "description": "Start Claude Code in bypassPermissions mode through managed settings in the image."
+        },
+        "vineyardVersion": {
+            "type": "string",
+            "default": "latest",
+            "proposals": ["latest", "none"],
+            "description": "vineyard release tag such as v0.1.53, latest, or none to skip."
+        },
+        "grapesVersion": {
+            "type": "string",
+            "default": "latest",
+            "proposals": ["latest", "none"],
+            "description": "grapes module version such as v0.1.14, latest, or none to skip."
+        }
+    },
+    "init": true,
+    "mounts": [
+        {
+            "source": "agent-container-ssh-host-keys",
+            "target": "/etc/agent-container/ssh-host-keys",
+            "type": "volume"
+        }
+    ],
+    "postStartCommand": "/usr/local/share/agent-container/poststart.sh",
+    "customizations": {
+        "vscode": {
+            "extensions": ["anthropic.claude-code"]
+        }
+    },
+    "installsAfter": [
+        "ghcr.io/devcontainers/features/common-utils",
+        "ghcr.io/devcontainers/features/git"
+    ]
+}

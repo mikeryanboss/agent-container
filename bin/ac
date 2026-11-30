@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# ac: start agent containers and connect to them. Run it on the Docker host.
+set -euo pipefail
+
+CONFIG="$HOME/.config/agent-container"
+
+usage() {
+    cat <<'EOF'
+Usage: ac <command> [args]
+
+Projects (DIR defaults to the current directory):
+  up [DIR]              Build if needed and start the project's container
+  rebuild [DIR]         Rebuild the image and recreate the container
+  down [DIR]            Stop the container; vineyard sessions in it end
+  shell [DIR]           Open a login shell in the container
+  vineyard [DIR]        Run vineyard in the container
+  ssh-config [--via HOST] [DIR]
+                        Print an ~/.ssh/config entry that reaches the container
+                        through sshd -i. Paste it into the client's ssh config.
+                        --via HOST: the name the client uses for this machine;
+                        leave it out on the machine that runs Docker.
+
+This machine's links, for data that lives in different places on each machine:
+  link NAME PATH        Point link NAME at PATH
+  links                 List links
+EOF
+}
+
+die() { echo "ac: $*" >&2; exit 1; }
+
+project_dir() {
+    local dir="${1:-$PWD}"
+    dir="$(cd "$dir" && pwd)" || die "no such directory: ${1:-$PWD}"
+    [[ -f "$dir/.devcontainer/devcontainer.json" ]] || die "$dir has no .devcontainer/devcontainer.json"
+    printf '%s\n' "$dir"
+}
+
+container_name() { printf 'ac-%s\n' "$(basename "$1")"; }
+
+need_running() {
+    local name="$1"
+    [[ "$(docker inspect -f '{{.State.Running}}' "$name" 2>/dev/null)" == true ]] \
+        || die "container $name is not running; start it with: ac up"
+}
+
+need_devcontainer_cli() {
+    command -v devcontainer >/dev/null \
+        || die "the devcontainer CLI is missing; install it with: npm install -g @devcontainers/cli"
+}
+
+cmd="${1:-}"
+[[ $# -gt 0 ]] && shift
+
+case "$cmd" in
+    up)
+        need_devcontainer_cli
+        dir="$(project_dir "${1:-}")"
+        devcontainer up --workspace-folder "$dir"
+        ;;
+    rebuild)
+        need_devcontainer_cli
+        dir="$(project_dir "${1:-}")"
+        devcontainer up --workspace-folder "$dir" --remove-existing-container --build-no-cache
+        ;;
+    down)
+        dir="$(project_dir "${1:-}")"
+        docker stop "$(container_name "$dir")"
+        ;;
+    shell|vineyard)
+        dir="$(project_dir "${1:-}")"
+        name="$(container_name "$dir")"
+        need_running "$name"
+        user="$(docker inspect -f '{{.Config.User}}' "$name")"
+        tty_flags=(-i)
+        [[ -t 0 ]] && tty_flags=(-it)
+        if [[ "$cmd" == shell ]]; then
+            exec docker exec "${tty_flags[@]}" -u "$user" -w "$dir" "$name" bash -l
+        fi
+        exec docker exec "${tty_flags[@]}" -u "$user" -w "$dir" "$name" bash -lc vineyard
+        ;;
+    ssh-config)
+        via=""
+        if [[ "${1:-}" == --via ]]; then
+            [[ -n "${2:-}" ]] || die "--via needs the client's name for this machine"
+            via="$2"
+            shift 2
+        fi
+        dir="$(project_dir "${1:-}")"
+        name="$(container_name "$dir")"
+        alias_name="$(basename "$dir")"
+        proxy="docker exec -i -u root $name /usr/sbin/sshd -i"
+        if [[ -n "$via" ]]; then
+            alias_name="$alias_name.$via"
+            proxy="ssh $via $proxy"
+        fi
+        cat <<EOF
+Host $alias_name
+  User $USER
+  ProxyCommand $proxy
+EOF
+        ;;
+    link)
+        [[ $# -eq 2 ]] || die "usage: ac link NAME PATH"
+        [[ "$1" =~ ^[A-Za-z0-9._-]+$ ]] || die "link names may use letters, digits, '.', '_' and '-'"
+        target="$(cd "$2" 2>/dev/null && pwd || realpath -e "$2" 2>/dev/null)" || die "no such path: $2"
+        mkdir -p "$CONFIG/links"
+        ln -sfn "$target" "$CONFIG/links/$1"
+        echo "$1 -> $target"
+        ;;
+    links)
+        [[ -d "$CONFIG/links" ]] || exit 0
+        for link in "$CONFIG/links"/*; do
+            [[ -L "$link" ]] || continue
+            target="$(readlink "$link")"
+            state=""
+            [[ -e "$link" ]] || state="  (missing)"
+            echo "$(basename "$link") -> $target$state"
+        done
+        ;;
+    ""|-h|--help|help)
+        usage
+        ;;
+    *)
+        usage >&2
+        exit 1
+        ;;
+esac

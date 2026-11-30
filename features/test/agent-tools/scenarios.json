@@ -1,0 +1,11 @@
+{
+    "ubuntu-26.04": {
+        "build": {
+            "dockerfile": "Dockerfile"
+        },
+        "remoteUser": "tester",
+        "features": {
+            "agent-tools": {}
+        }
+    }
+}

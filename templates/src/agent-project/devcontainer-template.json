@@ -1,0 +1,18 @@
+{
+    "id": "agent-project",
+    "version": "0.1.0",
+    "name": "Agent project",
+    "description": "A project container for coding agents: host paths and user, agent state bound from the host, vineyard, and an SSH entry point. Built on the agent-tools Feature.",
+    "documentationURL": "https://github.com/mikeryanboss/agent-container",
+    "publisher": "mikeryanboss",
+    "licenseURL": "https://github.com/mikeryanboss/agent-container/blob/main/LICENSE",
+    "options": {
+        "baseImage": {
+            "type": "string",
+            "description": "Debian or Ubuntu base image. vineyard needs git 2.48 or newer.",
+            "proposals": ["ubuntu:26.04", "debian:forky"],
+            "default": "ubuntu:26.04"
+        }
+    },
+    "platforms": ["Any"]
+}

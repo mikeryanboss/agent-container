@@ -11,9 +11,8 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: write
+  contents: read
   packages: write
-  pull-requests: write
 
 jobs:
   publish:
@@ -28,11 +27,15 @@ jobs:
           git remote add origin "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git"
           git fetch --quiet --depth 1 origin "$GITHUB_REF"
           git checkout --quiet --detach FETCH_HEAD
-      - uses: devcontainers/action@v1
-        with:
-          publish-features: "true"
-          base-path-to-features: "./features/src"
-          publish-templates: "true"
-          base-path-to-templates: "./templates/src"
+          git remote set-url origin "https://github.com/${GITHUB_REPOSITORY}.git"
+      - run: npm install -g @devcontainers/cli
+      - name: Log in to GHCR
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "$GITHUB_TOKEN" | docker login ghcr.io -u "${{ github.actor }}" --password-stdin
+      # devcontainers/action@v1 refuses to publish both Features and Templates from one
+      # repo, so call the devcontainer CLI directly for each.
+      - name: Publish Features
+        run: devcontainer features publish ./features/src -r ghcr.io -n "${GITHUB_REPOSITORY,,}"
+      - name: Publish Templates
+        run: devcontainer templates publish ./templates/src -r ghcr.io -n "${GITHUB_REPOSITORY,,}"

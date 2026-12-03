@@ -1,0 +1,69 @@
+{
+    "name": "agent-container",
+    "build": {
+        "dockerfile": "Dockerfile",
+        "args": {
+            "TZ": "${localEnv:TZ:UTC}",
+            "USERNAME": "${localEnv:USER:dev}",
+            "USER_HOME": "${localEnv:HOME:/home/dev}",
+            "NODE_MAJOR": "26",
+            "CODEX_VERSION": "latest"
+        }
+    },
+    "features": {
+        // Isolated Docker daemon inside the container for running `devcontainer features test`
+        // and testing `bin/ac` without exposing the host Docker socket.
+        "ghcr.io/devcontainers/features/docker-in-docker:2": {
+            "moby": false
+        }
+    },
+    "containerUser": "${localEnv:USER:dev}",
+    "remoteUser": "${localEnv:USER:dev}",
+    "updateRemoteUserUID": true,
+
+    // The project sits at its host path, so paths agents write work on both sides.
+    "workspaceMount": "source=${localWorkspaceFolder},target=${localWorkspaceFolder},type=bind",
+    "workspaceFolder": "${localWorkspaceFolder}",
+
+    // A fixed name lets `ac` and SSH ProxyCommand reach the container.
+    "runArgs": ["--name", "ac-${localWorkspaceFolderBasename}"],
+
+    // Agents keep running when an editor window closes; stop the container with `ac down`.
+    "shutdownAction": "none",
+
+    "initializeCommand": ["bash", "${localWorkspaceFolder}/.devcontainer/initialize.sh"],
+
+    "containerEnv": {
+        "TZ": "${localEnv:TZ:UTC}",
+        // Keeps Claude Code's global config at ~/.claude/.claude.json, inside the
+        // bound directory, rather than bind-mounting the single file ~/.claude.json.
+        "CLAUDE_CONFIG_DIR": "${localEnv:HOME:/home/dev}/.claude"
+    },
+
+    "mounts": [
+        // Agent logins, settings, plugins, sessions and memory, shared with the host.
+        "source=${localEnv:HOME:/home/dev}/.claude,target=${localEnv:HOME:/home/dev}/.claude,type=bind",
+        "source=${localEnv:HOME:/home/dev}/.codex,target=${localEnv:HOME:/home/dev}/.codex,type=bind",
+        "source=${localEnv:HOME:/home/dev}/.gemini,target=${localEnv:HOME:/home/dev}/.gemini,type=bind",
+        "source=${localEnv:HOME:/home/dev}/.omp,target=${localEnv:HOME:/home/dev}/.omp,type=bind",
+        "source=${localEnv:HOME:/home/dev}/.gitconfig,target=${localEnv:HOME:/home/dev}/.gitconfig,type=bind,readonly",
+        "source=${localEnv:HOME:/home/dev}/.config/gh,target=${localEnv:HOME:/home/dev}/.config/gh-host,type=bind,readonly",
+        // This machine's agent-container config: authorized_keys and links.
+        "source=${localEnv:HOME:/home/dev}/.config/agent-container,target=/etc/agent-container/host,type=bind,readonly",
+        // Shared SSH host key volume so rebuilds keep the same host key.
+        "source=agent-container-ssh-host-keys,target=/etc/agent-container/ssh-host-keys,type=volume"
+    ],
+
+    "customizations": {
+        "vscode": {
+            "extensions": [
+                "anthropic.claude-code",
+                "eamodio.gitlens",
+                "GitHub.vscode-pull-request-github",
+                "timonwong.shellcheck"
+            ]
+        }
+    },
+
+    "postStartCommand": ["bash", "${localWorkspaceFolder}/.devcontainer/poststart.sh"]
+}
